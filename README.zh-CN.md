@@ -1,5 +1,135 @@
-# DocImageIndexHook · Markdown 图片引用 Git 钩子
+<p align="center">
+  <img src="assets/banner.zh-CN.svg" alt="DocImageIndexHook · 文档  /  Git 暂存区" width="960">
+</p>
 
-![实际验证结果](assets/demo.svg)
+<h1 align="center">DocImageIndexHook</h1>
 
-Markdown 图片引用 Git 钩子。Python 3.11+，先在仓库目录执行 `python -m pip install .`。接入和运行方式见[英文完整说明](README.md)。附带测试、源码和 0BSD 许可证。
+<p align="center"><strong>下一次提交会带上这张图吗？</strong></p>
+
+<p align="center"><img src="assets/badges.zh-CN.svg" alt="Python 3.11+ · 运行依赖 0 · 版本 0.1.0 · Ruff 0.17.8 · 许可 0BSD" width="537"></p>
+
+<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="examples/">示例</a> · <a href="tests/">测试</a></p>
+
+[快速开始](#快速开始) · [集成方式](#集成方式) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [适用范围与限制](#适用范围与限制) · [开发与验证](#开发与验证)
+
+## 为什么使用 DocImageIndexHook
+
+开发者暂存了 Markdown 页面，却忘了暂存 SVG。本地预览看起来正常，新检出的仓库却会缺图。直接读取暂存区里的文档和目标文件，就能复查下一次提交的内容。
+
+- 图片只存在于工作区。
+- 损坏的 SVG 已暂存，修复只留在本地。
+- 链接中的空格或相对目录让目标路径发生偏差。
+
+![同一链接对应两种暂存状态](assets/concept.zh-CN.svg)
+
+## 快速开始
+
+在仓库根目录运行，使用 Python 3.11+ · 仅需标准库。
+
+需要 Git。请在尚无 `sample-repo` 的目录中运行。最后一条命令在图片移出暂存区后预期退出 `1`。此时磁盘上仍然有这张图片。
+
+```bash
+python -m pip install .
+git init -q sample-repo
+python -c "from pathlib import Path; p = Path('sample-repo'); (p / 'README.md').write_text(chr(33) + '[plot](plot.svg)'); (p / 'plot.svg').write_text('<svg/>')"
+git -C sample-repo add README.md plot.svg
+docimageindexhook --root sample-repo --summary
+git -C sample-repo update-index --force-remove plot.svg
+docimageindexhook --root sample-repo --json
+```
+
+![实测命令行输出与退出码 · DocImageIndexHook](assets/demo.zh-CN.svg)
+
+原始示例见[集成记录](examples/integration-receipt.json)。
+
+## 集成方式
+
+`git ls-files --stage -z` 提供已合并暂存条目的路径、模式和对象 ID。工具读取 Markdown 对象、跳过围栏代码块，并从当前文档目录解析本地行内图片路径。若目标为 SVG，还会解析暂存的 XML 并检查根元素。
+
+```python
+from docimageindexhook import check
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import subprocess
+
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    subprocess.run(["git", "init", "-q", tmp], check=True)
+    (root / "README.md").write_text("![plot](plot.svg)", encoding="utf-8")
+    subprocess.run(["git", "-C", tmp, "add", "README.md"], check=True)
+    assert check(root)["errors"][0]["target"] == "plot.svg"
+```
+
+先检查 [hooks/pre-commit](hooks/pre-commit)，将命令合入现有钩子，确保钩子的 PATH 能找到已安装的命令。可从源码运行 `python docimageindexhook.py --root sample-repo`。
+
+安装完成后，可在工作流中加入这一步。
+
+```yaml
+- name: Check committed image targets
+  run: python -m docimageindexhook --root . --summary
+```
+
+## 输入与输出
+
+| 字段 | 约束与含义 |
+|---|---|
+| `--root` | Git 仓库根目录，默认为当前目录。 |
+| `.md, .markdown` | UTF-8 常规文件。读取的每份 Markdown 或 SVG 最多 5,000,000 字节。 |
+| `target` | 识别 Markdown 行内图片，含空格的路径可用尖括号包裹。跳过远端和纯片段链接。 |
+| `checked, errors` | 统计引用次数，尽可能列出文档、行号、解析后的目标和具体原因。 |
+
+```json
+{
+  "checked": 1,
+  "errors": [
+    {
+      "doc": "README.md",
+      "line": 1,
+      "target": "plot.svg",
+      "error": "missing staged target"
+    }
+  ]
+}
+```
+
+## 命令行参考
+
+| 参数 | 作用 |
+|---|---|
+| `--root DIR` | 读取指定仓库暂存区。 |
+| `--summary` | 单行显示引用数与错误数。 |
+| `--json` | 输出完整报告，默认为该格式。 |
+| `--version` | 显示版本号。 |
+| `-h, --help` | 查看参数和用法。 |
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 未发现问题。 |
+| `1` | 存在需要复查的暂存文档或图片。 |
+| `2` | 调用方式错误、Git 失败或输入不可读。 |
+
+## 适用范围与限制
+
+仅识别简单行内图片和围栏代码块，不处理引用定义、HTML 或全部 Markdown 语法。SVG 检查拒绝 DTD 和实体声明，无法判断画面是否正确或保证渲染安全。
+
+## 开发与验证
+
+请在独立环境中运行，并确保 `dist/` 为空。[CI](.github/workflows/ci.yml) 覆盖 Linux、Windows 和 macOS 上的 Python 3.11、3.12。
+
+```bash
+python -m pip install build "ruff==0.17.8"
+ruff check .
+ruff format --check .
+python -m build
+python -m pip install dist/*.whl
+python -m unittest discover -s tests -v
+python tools/check_release.py
+```
+
+上面的 wheel 通配符适用于 Bash。在 PowerShell 中请填写生成的 wheel 文件完整路径。
+
+[贡献说明](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [GitHub Actions](https://github.com/llwwx/DocImageIndexHook/actions/workflows/ci.yml)
+
+## 许可证
+
+[0BSD](LICENSE)

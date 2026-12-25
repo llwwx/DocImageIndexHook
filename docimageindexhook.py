@@ -64,6 +64,8 @@ def check(root):
                         raise ValueError("nonregular target")
                     if target.lower().endswith(".svg"):
                         data = read(target)
+                        if b"\0" in data:
+                            raise ValueError("unsupported SVG encoding")
                         if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
                             raise ValueError("DTD/entity unsupported")
                         if ElementTree.fromstring(data).tag not in (
@@ -77,14 +79,24 @@ def check(root):
 
 
 def main(argv=None):
-    a = argparse.ArgumentParser()
+    a = argparse.ArgumentParser(
+        description="Check staged Markdown local image targets and SVG XML before commit."
+    )
+    a.add_argument("--version", action="version", version="docimageindexhook 0.1.0")
     a.add_argument("--root", type=Path, default=Path.cwd())
+    output = a.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="Print full JSON (default)")
+    output.add_argument("--summary", action="store_true", help="Print only a one-line summary")
     ns = a.parse_args(argv)
     try:
         import json
 
         r = check(ns.root)
-        print(json.dumps(r, indent=2))
+        if ns.summary:
+            verdict = "REVIEW" if r["errors"] else "PASS"
+            print(f"{verdict}  checked={r['checked']}  errors={len(r['errors'])}")
+        else:
+            print(json.dumps(r, indent=2))
         return int(bool(r["errors"]))
     except (ValueError, OSError, subprocess.CalledProcessError) as e:
         print("input error", e)
