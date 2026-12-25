@@ -1,0 +1,7 @@
+{
+  "description": "Actual Git commit hook accepts valid SVG, blocks missing staged image",
+  "details": {
+    "good_commit": true,
+    "missing_image_commit_blocked": true
+  }
+}

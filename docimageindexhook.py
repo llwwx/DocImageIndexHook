@@ -1,0 +1,95 @@
+import argparse
+import posixpath
+import re
+import subprocess
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
+
+
+def git(root, *args):
+    return subprocess.check_output(["git", "-C", str(root), *args], stderr=subprocess.PIPE)
+
+
+def check(root):
+    index = {}
+    for r in git(root, "ls-files", "--stage", "-z").split(b"\0"):
+        if not r:
+            continue
+        meta, path = r.split(b"\t", 1)
+        mode, oid, stage = meta.decode().split()
+        if stage == "0":
+            index[path.decode("utf8")] = (mode, oid)
+    errors = []
+    checked = 0
+
+    def read(path):
+        mode, oid = index[path]
+        if mode not in ("100644", "100755"):
+            raise ValueError("nonregular target")
+        size = int(git(root, "cat-file", "-s", oid))
+        if size > 5_000_000:
+            raise ValueError("target too large")
+        return git(root, "cat-file", "blob", oid)
+
+    for doc in sorted(k for k in index if k.lower().endswith((".md", ".markdown"))):
+        try:
+            text = read(doc).decode("utf8")
+        except (ValueError, UnicodeError) as e:
+            errors.append({"doc": doc, "error": str(e)})
+            continue
+        fence = None
+        for i, line in enumerate(text.splitlines(), 1):
+            m = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
+            if m:
+                token = m[1]
+                if fence is None:
+                    fence = token
+                elif token[0] == fence[0] and len(token) >= len(fence) and line.strip() == token:
+                    fence = None
+                continue
+            if fence:
+                continue
+            for match in re.finditer(r"!\[[^\]\n]*\]\((<[^>]+>|[^\s)]+)\)", line):
+                raw = match[1].strip("<>")
+                u = urlsplit(raw)
+                if u.scheme or u.netloc or not u.path:
+                    continue
+                checked += 1
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(doc), unquote(u.path)))
+                try:
+                    if target not in index or target.startswith("../") or target.startswith("/"):
+                        raise ValueError("missing staged target")
+                    if index[target][0] not in ("100644", "100755"):
+                        raise ValueError("nonregular target")
+                    if target.lower().endswith(".svg"):
+                        data = read(target)
+                        if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+                            raise ValueError("DTD/entity unsupported")
+                        if ElementTree.fromstring(data).tag not in (
+                            "svg",
+                            "{http://www.w3.org/2000/svg}svg",
+                        ):
+                            raise ValueError("not SVG root")
+                except (ValueError, ElementTree.ParseError) as e:
+                    errors.append({"doc": doc, "line": i, "target": target, "error": str(e)})
+    return {"checked": checked, "errors": errors}
+
+
+def main(argv=None):
+    a = argparse.ArgumentParser()
+    a.add_argument("--root", type=Path, default=Path.cwd())
+    ns = a.parse_args(argv)
+    try:
+        import json
+
+        r = check(ns.root)
+        print(json.dumps(r, indent=2))
+        return int(bool(r["errors"]))
+    except (ValueError, OSError, subprocess.CalledProcessError) as e:
+        print("input error", e)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
