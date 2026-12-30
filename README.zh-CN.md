@@ -38,7 +38,7 @@ PASS  checked=8  errors=0
 
 在仓库根目录运行，使用 Python 3.11+ · 仅需标准库。
 
-需要 Git。请在尚无 `sample-repo` 的目录中运行。最后一条命令在图片移出暂存区后预期退出 `1`。此时磁盘上仍然有这张图片。
+需要 Git。请在尚无 `sample-repo` 的目录中运行。最后一条命令预期退出 `1`。图片仍在磁盘上，但移出暂存区后只执行了 `git add -N`，下一次普通提交会缺图。
 
 ```bash
 python -m pip install .
@@ -47,6 +47,7 @@ python -c "from pathlib import Path; p = Path('sample-repo'); (p / 'README.md').
 git -C sample-repo add README.md plot.svg
 docimageindexhook --root sample-repo --summary
 git -C sample-repo update-index --force-remove plot.svg
+git -C sample-repo add -N plot.svg
 docimageindexhook --root sample-repo --json
 ```
 
@@ -56,7 +57,7 @@ docimageindexhook --root sample-repo --json
 
 ## 集成方式
 
-`git ls-files --stage -z` 提供已合并暂存条目的路径、模式和对象 ID。工具读取 Markdown 对象、跳过围栏代码块，并从当前文档目录解析本地图片路径。若目标为 SVG，还会解析暂存的 XML 并检查根元素。
+`git diff --cached --ita-invisible-in-index <empty-tree-id> --` 以空树为基准，列出下一次普通提交会保留的文件。它包含未变动的已跟踪文件，排除仅登记添加意向的路径，首次提交前也能使用。工具读取 Markdown 对象、跳过围栏代码块，并从当前文档目录解析本地图片路径。若目标为 SVG，还会解析暂存的 XML 并检查根元素。
 
 ```python
 from docimageindexhook import check
@@ -70,7 +71,15 @@ with TemporaryDirectory() as tmp:
     (root / "README.md").write_text("![plot](plot.svg)", encoding="utf-8")
     subprocess.run(["git", "-C", tmp, "add", "README.md"], check=True)
     assert check(root)["errors"][0]["target"] == "plot.svg"
+    (root / "plot.svg").write_text("<svg/>", encoding="utf-8")
+    subprocess.run(["git", "-C", tmp, "add", "-N", "plot.svg"], check=True)
+    assert check(root)["errors"][0]["error"] == "missing staged target"
+    subprocess.run(["git", "-C", tmp, "add", "plot.svg"], check=True)
+    (root / "plot.svg").unlink()
+    assert check(root) == {"checked": 1, "errors": []}
 ```
+
+工作区里修改或删除图片不会改变已暂存的版本。用 `git add plot.svg` 暂存实际内容。真正暂存的零字节 PNG 通过路径检查，工具不解码像素。零字节 SVG 无法通过 XML 检查。
 
 先检查 [hooks/pre-commit](hooks/pre-commit)，将命令合入现有钩子，确保钩子的 PATH 能找到已安装的命令。可从源码运行 `python docimageindexhook.py --root sample-repo`。
 

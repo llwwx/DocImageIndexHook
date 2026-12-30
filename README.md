@@ -38,7 +38,7 @@ A developer stages a Markdown page and forgets its SVG. The page previews correc
 
 From the repository root, use Python 3.11+ · standard library only.
 
-Git is required. Start with a fresh `sample-repo`. The last command deliberately exits `1` after the image is removed from the index. It still exists on disk.
+Git is required. Start with a fresh `sample-repo`. The last command deliberately exits `1`. The image is still on disk, but only `git add -N` follows its removal from the index. A normal commit would omit it.
 
 ```bash
 python -m pip install .
@@ -47,6 +47,7 @@ python -c "from pathlib import Path; p = Path('sample-repo'); (p / 'README.md').
 git -C sample-repo add README.md plot.svg
 docimageindexhook --root sample-repo --summary
 git -C sample-repo update-index --force-remove plot.svg
+git -C sample-repo add -N plot.svg
 docimageindexhook --root sample-repo --json
 ```
 
@@ -56,7 +57,7 @@ See the [integration receipt](examples/integration-receipt.json) for the origina
 
 ## Integration
 
-`git ls-files --stage -z` provides path, mode and blob ID for merged index entries. The checker reads Markdown blobs, skips fenced examples and resolves local image paths relative to each document. For SVG targets it parses the indexed XML and checks the root element.
+`git diff --cached --ita-invisible-in-index <empty-tree-id> --` compares the index with the empty tree to list the files a normal commit would contain. This includes unchanged tracked files, excludes intent-only paths and works before the first commit. The checker reads Markdown blobs, skips fenced examples and resolves local image paths relative to each document. For SVG targets it parses the indexed XML and checks the root element.
 
 ```python
 from docimageindexhook import check
@@ -70,7 +71,15 @@ with TemporaryDirectory() as tmp:
     (root / "README.md").write_text("![plot](plot.svg)", encoding="utf-8")
     subprocess.run(["git", "-C", tmp, "add", "README.md"], check=True)
     assert check(root)["errors"][0]["target"] == "plot.svg"
+    (root / "plot.svg").write_text("<svg/>", encoding="utf-8")
+    subprocess.run(["git", "-C", tmp, "add", "-N", "plot.svg"], check=True)
+    assert check(root)["errors"][0]["error"] == "missing staged target"
+    subprocess.run(["git", "-C", tmp, "add", "plot.svg"], check=True)
+    (root / "plot.svg").unlink()
+    assert check(root) == {"checked": 1, "errors": []}
 ```
+
+Editing or deleting the working copy leaves the staged version intact. Use `git add plot.svg` to stage the actual content. A genuinely staged zero-byte PNG passes the path check because the tool does not decode pixels. An empty SVG fails XML validation.
 
 Review [hooks/pre-commit](hooks/pre-commit) and merge its command into your existing hook. Keep the installed CLI on the hook PATH. To run directly from the checkout, use `python docimageindexhook.py --root sample-repo`.
 

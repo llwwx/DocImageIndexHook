@@ -9,7 +9,39 @@ from xml.etree import ElementTree
 
 
 def git(root, *args):
-    return subprocess.check_output(["git", "-C", str(root), *args], stderr=subprocess.PIPE)
+    return subprocess.check_output(
+        ["git", "--no-optional-locks", "-C", str(root), *args], input=b"", stderr=subprocess.PIPE
+    )
+
+
+def _staged_files(root):
+    # Diffing against the empty tree includes unchanged files and needs no HEAD.
+    # Git can distinguish intent-to-add from a real empty blob.
+    # hash-object without -w computes the repository-specific ID without writing it.
+    empty_tree = git(root, "hash-object", "-t", "tree", "--stdin").strip().decode("ascii")
+    raw = git(
+        root,
+        "diff",
+        "--cached",
+        "--raw",
+        "--no-abbrev",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--ita-invisible-in-index",
+        "--diff-filter=A",
+        "-z",
+        empty_tree,
+        "--",
+    )
+    index = {}
+    # Every addition has one NUL-terminated metadata field and one path.
+    fields = raw.split(b"\0")
+    for meta, path in zip(fields[:-1:2], fields[1::2], strict=True):
+        _, mode, _, oid, _ = meta.decode("ascii").split()
+        index[path.decode("utf8")] = (mode, oid)
+    return index
 
 
 _LINK = re.compile(
@@ -72,14 +104,7 @@ def _references(text):
 
 
 def check(root):
-    index = {}
-    for r in git(root, "ls-files", "--stage", "-z").split(b"\0"):
-        if not r:
-            continue
-        meta, path = r.split(b"\t", 1)
-        mode, oid, stage = meta.decode().split()
-        if stage == "0":
-            index[path.decode("utf8")] = (mode, oid)
+    index = _staged_files(root)
     errors = []
     checked = 0
 
