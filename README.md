@@ -12,6 +12,18 @@
 
 [Quick start](#quick-start) · [Integration](#integration) · [Data contract](#data-contract) · [CLI reference](#cli-reference) · [Scope and limits](#scope-and-limits) · [Development and verification](#development-and-verification)
 
+**One minute in a fresh checkout** · Check the eight images used by the two READMEs, including HTML banners. Git must be installed. The command reads the index and leaves it unchanged.
+
+```bash
+python docimageindexhook.py --root . --summary
+```
+
+```text
+PASS  checked=8  errors=0
+```
+
+The numbers apply to this checkout. An image saved to disk without being staged will still fail. Remote URLs are skipped.
+
 ## Why DocImageIndexHook?
 
 A developer stages a Markdown page and forgets its SVG. The page previews correctly from disk, yet a fresh checkout would have no image. Read both files from the index to reproduce what the commit will contain.
@@ -44,7 +56,7 @@ See the [integration receipt](examples/integration-receipt.json) for the origina
 
 ## Integration
 
-`git ls-files --stage -z` provides path, mode and blob ID for merged index entries. The checker reads Markdown blobs, skips fenced examples and resolves local inline image paths relative to each document. For SVG targets it parses the indexed XML and checks the root element.
+`git ls-files --stage -z` provides path, mode and blob ID for merged index entries. The checker reads Markdown blobs, skips fenced examples and resolves local image paths relative to each document. For SVG targets it parses the indexed XML and checks the root element.
 
 ```python
 from docimageindexhook import check
@@ -69,13 +81,23 @@ After installation, add this step to your workflow.
   run: python -m docimageindexhook --root . --summary
 ```
 
+### Follow a shared reference
+
+```markdown
+![Architecture][plot]
+[plot]: <assets/concept.svg> "Architecture"
+<img src="assets/banner.svg" alt="Overview">
+```
+
+References can appear before or after their definition. Full, collapsed and defined shortcut forms work. Labels ignore case and repeated whitespace. The first definition wins. Undefined explicit references report the image line and normalized label. A successful SVG check is reused within that audit, while each reference still counts.
+
 ## Data contract
 
 | Field | Contract |
 |---|---|
 | `--root` | Git repository root. Defaults to the current directory. |
 | `.md, .markdown` | UTF-8 regular blobs. Each Markdown or parsed SVG blob may contain up to 5,000,000 bytes. |
-| `target` | Inline Markdown images including angle-bracketed paths with spaces. Remote and fragment-only links are skipped. |
+| `target` | Inline or reference Markdown images and single-line HTML `img src`. Remote and fragment-only links are skipped. |
 | `checked, errors` | Count references and list document, line, resolved target and reason when available. |
 
 ```json
@@ -110,7 +132,7 @@ After installation, add this step to your workflow.
 
 ## Scope and limits
 
-Only simple inline image links and fences are recognized. Reference definitions, HTML and the full Markdown grammar are outside scope. The SVG check rejects DTD and entity declarations. It cannot judge visual correctness or certify safe rendering.
+The scanner handles single-line definitions, inline code and fences. Multiline HTML, `srcset`, nested link syntax and full Markdown parsing are outside scope. The SVG check rejects DTD and entity declarations. It cannot judge visual correctness or certify safe rendering.
 
 ## Development and verification
 
