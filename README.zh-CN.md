@@ -1,18 +1,12 @@
-<p align="center">
-  <img src="assets/banner.zh-CN.svg" alt="DocImageIndexHook · 文档  /  Git 暂存区" width="960">
-</p>
+<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="examples/">示例</a> · <a href="tests/">测试</a></p>
+
+<p align="center"><img src="assets/banner.zh-CN.svg" alt="只用 git add -N 标记的 plot.svg 仍缺少可提交内容。" width="960"></p>
 
 <h1 align="center">DocImageIndexHook</h1>
 
-<p align="center"><strong>下一次提交会带上这张图吗？</strong></p>
+<p align="center"><strong>提交前检查 Markdown 真正会带上的图片。</strong></p>
 
-<p align="center"><img src="assets/badges.zh-CN.svg" alt="Python 3.11+ · 运行依赖 0 · 版本 0.1.0 · Ruff 0.17.8 · 许可 0BSD" width="537"></p>
-
-<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="examples/">示例</a> · <a href="tests/">测试</a></p>
-
-[快速开始](#快速开始) · [集成方式](#集成方式) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [适用范围与限制](#适用范围与限制) · [开发与验证](#开发与验证)
-
-**一分钟检查新检出的仓库** · 两份 README 共用到八处图片，包括 HTML 横幅。需要 Git。命令只读暂存区，不修改它。
+**一分钟检查新检出的仓库** · 需要 Git。检查两份 README 里的八处图片引用，包括 HTML 横幅。命令只读暂存区，不修改它。
 
 ```bash
 python docimageindexhook.py --root . --summary
@@ -24,6 +18,10 @@ PASS  checked=8  errors=0
 
 此计数对应当前仓库。图片仅保存在磁盘而未暂存时，检查仍会失败。远程 URL 会被跳过。
 
+<p align="center"><img src="assets/badges.zh-CN.svg" alt="Python 3.11+ · 运行依赖 0 · 版本 0.1.0 · Ruff 0.17.8 · 许可 0BSD" width="531"></p>
+
+[快速开始](#快速开始) · [集成方式](#集成方式) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [适用范围与限制](#适用范围与限制) · [开发与验证](#开发与验证)
+
 ## 为什么使用 DocImageIndexHook
 
 开发者暂存了 Markdown 页面，却忘了暂存 SVG。本地预览看起来正常，新检出的仓库却会缺图。直接读取暂存区里的文档和目标文件，就能复查下一次提交的内容。
@@ -32,7 +30,7 @@ PASS  checked=8  errors=0
 - 损坏的 SVG 已暂存，修复只留在本地。
 - 链接中的空格或相对目录让目标路径发生偏差。
 
-![同一链接对应两种暂存状态](assets/concept.zh-CN.svg)
+![完整暂存后即使再删除工作树文件，暂存内容依然存在。](assets/concept.zh-CN.svg)
 
 ## 快速开始
 
@@ -51,7 +49,7 @@ git -C sample-repo add -N plot.svg
 docimageindexhook --root sample-repo --json
 ```
 
-![实测命令行输出与退出码 · DocImageIndexHook](assets/demo.zh-CN.svg)
+![意向添加时发现一处缺失，正式暂存后通过。本项目两份 README 共检查八处图片。](assets/demo.zh-CN.svg)
 
 原始示例见[集成记录](examples/integration-receipt.json)。
 

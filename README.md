@@ -1,18 +1,12 @@
-<p align="center">
-  <img src="assets/banner.svg" alt="DocImageIndexHook · Documentation  /  Git index" width="960">
-</p>
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="examples/">Examples</a> · <a href="tests/">Tests</a></p>
+
+<p align="center"><img src="assets/banner.svg" alt="A plot saved to disk with git add -N has no image content in the next commit." width="960"></p>
 
 <h1 align="center">DocImageIndexHook</h1>
 
-<p align="center"><strong>Will the next commit contain the image?</strong></p>
+<p align="center"><strong>Find broken image links in the Markdown you are about to commit.</strong></p>
 
-<p align="center"><img src="assets/badges.svg" alt="Python 3.11+ · Dependencies 0 · Version 0.1.0 · Ruff 0.17.8 · License 0BSD" width="629"></p>
-
-<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="examples/">Examples</a> · <a href="tests/">Tests</a></p>
-
-[Quick start](#quick-start) · [Integration](#integration) · [Data contract](#data-contract) · [CLI reference](#cli-reference) · [Scope and limits](#scope-and-limits) · [Development and verification](#development-and-verification)
-
-**One minute in a fresh checkout** · Check the eight images used by the two READMEs, including HTML banners. Git must be installed. The command reads the index and leaves it unchanged.
+**One minute in a fresh checkout** · Git is required. Check the eight image references in the two READMEs, including the HTML banners. This command leaves the index unchanged.
 
 ```bash
 python docimageindexhook.py --root . --summary
@@ -24,6 +18,10 @@ PASS  checked=8  errors=0
 
 The numbers apply to this checkout. An image saved to disk without being staged will still fail. Remote URLs are skipped.
 
+<p align="center"><img src="assets/badges.svg" alt="Python 3.11+ · Dependencies 0 · Version 0.1.0 · Ruff 0.17.8 · License 0BSD" width="635"></p>
+
+[Quick start](#quick-start) · [Integration](#integration) · [Data contract](#data-contract) · [CLI reference](#cli-reference) · [Scope and limits](#scope-and-limits) · [Development and verification](#development-and-verification)
+
 ## Why DocImageIndexHook?
 
 A developer stages a Markdown page and forgets its SVG. The page previews correctly from disk, yet a fresh checkout would have no image. Read both files from the index to reproduce what the commit will contain.
@@ -32,7 +30,7 @@ A developer stages a Markdown page and forgets its SVG. The page previews correc
 - A malformed SVG is already staged while a local fix is still unstaged.
 - Spaces or a relative directory in the link resolve to the wrong file.
 
-![The same Markdown link, two Git index states](assets/concept.svg)
+![A full git add stages the image. Removing the working copy afterward leaves the staged bytes intact.](assets/concept.svg)
 
 ## Quick start
 
@@ -51,7 +49,7 @@ git -C sample-repo add -N plot.svg
 docimageindexhook --root sample-repo --json
 ```
 
-![Recorded CLI output and exit codes for DocImageIndexHook](assets/demo.svg)
+![First review the missing staged target, then stage plot.svg and repeat. Both project READMEs pass.](assets/demo.svg)
 
 See the [integration receipt](examples/integration-receipt.json) for the original example.
 
